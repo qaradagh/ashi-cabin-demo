@@ -54,6 +54,7 @@ nav [aria-current]:after{content:'';position:absolute;bottom:2px;right:0;left:0;
 .panel.open .plus{opacity:0;transform:translateX(-50%) rotate(90deg) scale(.5)}
 .panel .caption{display:flex;align-items:center;justify-content:center;flex-direction:column;position:absolute;bottom:clamp(25px,4.4vh,60px);width:100%;gap:5px;white-space:nowrap;line-height:1.6}
 .caption b{font-weight:600;font-size:clamp(1rem,1.38vw,1.6rem)}
+.panel:not(.open) .caption b{max-width:calc(100% - 12px);white-space:normal;text-align:center;text-wrap:balance}
 .caption .latin{letter-spacing:.16em;font-size:clamp(.75rem,.78vw,.98rem);color:#fffef4e0}
 .panel .explore{display:none}
 .panel.open .caption{align-items:flex-start;padding-inline:clamp(26px,3.4vw,68px);gap:8px;animation:arrive .64s .11s var(--ease) both}
@@ -186,6 +187,7 @@ input[type=radio],input[type=checkbox]{accent-color:#8b572e}
   .panel.open{grid-column:1/-1;grid-row:1;height:clamp(260px,39svh,395px)}
   .panel .caption{bottom:15px;align-items:flex-start;padding-inline:14px;gap:2px}
   .panel .caption b{font-size:1rem}
+  .panel:not(.open) .caption b{max-width:100%;text-align:right}
   .panel.open .caption{padding-inline:20px;bottom:20px;gap:5px}
   .panel.open .caption b{font-size:1.7rem}
   .open .latin{font-size:.75rem}

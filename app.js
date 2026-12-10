@@ -80,7 +80,11 @@ let order={};
 let galleryIndex=0;
 let step=0;
 const choice = new URLSearchParams(location.search).get('mark');
-if(['1','2','3'].includes(choice))document.querySelector('.mark').src=`images/ac-${choice}.svg`;
+if(['1','2','3'].includes(choice)){
+  const logo=`images/ac-${choice}.svg`;
+  document.querySelector('.mark').src=logo;
+  document.querySelector('link[rel=icon]').href=logo;
+}
 function activate(index) {
   active=index;
   Array.from(panels.children).forEach((el,i)=>el.classList.toggle('open',i===index));
