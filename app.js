@@ -46,6 +46,7 @@ const money = new Intl.NumberFormat('fa-IR',{maximumFractionDigits:0});
 const byId = id => document.getElementById(id);
 const modal = byId('modal');
 const content = byId('content');
+const orderSteps = byId('orderSteps');
 const panels = byId('panels');
 const pager = document.querySelector('.pager');
 const icon = name => `<svg class="icon" aria-hidden="true"><use href="#${name}"></use></svg>`;
@@ -123,9 +124,18 @@ document.addEventListener('click',event=>{if(!event.target.closest('#burger'))to
 document.addEventListener('keydown',event=>{if(event.key==='Escape')toggleNav(false)});
 byId('galleryNav').onclick=()=>openGallery(active);
 document.querySelectorAll('[data-start]').forEach(button=>button.onclick=()=>startOrder(active<3?active:0));
-function show(title,html) {
+function show(title,html,orderStep) {
+  resetPull();
   modal.onkeydown=null;
   byId('photoCount').hidden=true;
+  orderSteps.hidden=orderStep===undefined;
+  if(!orderSteps.hidden){
+    Array.from(orderSteps.children).forEach((btn,i)=>{
+      btn.classList.toggle('current',i===orderStep);
+      if(i===orderStep)btn.setAttribute('aria-current','step');
+      else btn.removeAttribute('aria-current');
+    });
+  }
   byId('modalTitle').textContent=title;
   content.innerHTML=html;
   if(!modal.open)modal.showModal();
@@ -140,10 +150,102 @@ modal.addEventListener('click',e=>{
 });
 modal.onclose=()=>{
   if(modal.open)return; // A previous close event may arrive after a quick reopen.
+  resetPull();
   modal.onkeydown=null;
   order={};
   content.replaceChildren();
 };
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+const dialogHead=modal.querySelector('.dialog-head');
+let pull=null, sheetMotion=null;
+function resetPull(){
+  pull=null;
+  sheetMotion?.cancel();
+  sheetMotion=null;
+  modal.classList.remove('dismissing');
+  modal.style.translate='';
+}
+function beginPull(point,target,mouse=false){
+  if(!modal.open || modal.classList.contains('dismissing') || window.visualViewport?.scale>1.01)return;
+  if(target.closest('#closeDialog,.photo-arrow,a,input,textarea,select,[contenteditable]'))return;
+  const down=dialogHead.contains(target) || content.scrollTop<=0;
+  const form=mouse?null:byId('request');
+  if(!down && !form)return;
+  pull={x:point.clientX,y:point.clientY,start:performance.now(),down,form,mouse,axis:null,distance:0};
+}
+function trackPull(event,point){
+  if(!pull)return;
+  const dx=point.clientX-pull.x,dy=point.clientY-pull.y;
+  if(!pull.axis){
+    if(Math.max(Math.abs(dx),Math.abs(dy))<7)return;
+    // Lock a single direction. A scroll that started mid-form stays a scroll.
+    if(pull.form && Math.abs(dx)>Math.abs(dy)*1.32)pull.axis='x';
+    else if(pull.down && dy>Math.abs(dx)*1.25)pull.axis='y';
+    else {pull=null;return}
+    sheetMotion?.cancel();
+  }
+  if(event.cancelable)event.preventDefault();
+  if(pull.axis==='x'){
+    const edge=(step===0&&dx>0)||(step===labels.length-1&&dx<0);
+    pull.distance=dx;
+    pull.form.style.translate=Math.sign(dx)*Math.min(95,Math.abs(dx)*(edge ? .12 : .55))+'px 0';
+  }else{
+    pull.distance=Math.max(0,dy);
+    modal.style.translate='0 '+pull.distance+'px';
+  }
+}
+function finishPull(cancel=false){
+  const g=pull;
+  pull=null;
+  if(!g?.axis)return;
+  const side=g.axis==='x',node=side?g.form:modal;
+  const from=node.style.translate;
+  node.style.translate='';
+  const distance=Math.abs(g.distance);
+  const threshold=side?Math.min(92,modal.clientWidth*.18):Math.min(135,Math.max(80,modal.clientHeight*.16));
+  const flick=distance>(side?40:65) && distance/(performance.now()-g.start)>.65;
+  const commit=!cancel && (distance>=threshold || flick);
+  if(side && commit){
+    const direction=-Math.sign(g.distance),next=step+direction;
+    if(next>=0 && next<labels.length){showStep(next,direction);return}
+  }
+  const dismiss=!side && commit;
+  if(reducedMotion.matches){
+    if(dismiss)modal.close();
+    return;
+  }
+  if(dismiss)modal.classList.add('dismissing');
+  const to=dismiss?'0 '+(innerHeight-modal.getBoundingClientRect().top+12)+'px':'0 0';
+  sheetMotion=node.animate([{translate:from},{translate:to}],{
+    duration:dismiss?205:180,easing:dismiss?'cubic-bezier(.3,0,.65,1)':'cubic-bezier(.2,.8,.2,1)'
+  });
+  sheetMotion.onfinish=()=>{
+    sheetMotion=null;
+    if(dismiss && modal.open)modal.close();
+  };
+}
+modal.addEventListener('touchstart',event=>{
+  if(event.touches.length!==1){finishPull(true);return}
+  beginPull(event.touches[0],event.target);
+},{passive:true});
+modal.addEventListener('touchmove',event=>{
+  if(!pull || pull.mouse || event.touches.length!==1)return;
+  trackPull(event,event.touches[0]);
+},{passive:false});
+modal.addEventListener('touchend',event=>{
+  if(!pull || pull.mouse)return;
+  if(pull.axis && event.cancelable)event.preventDefault();
+  finishPull();
+},{passive:false});
+modal.addEventListener('touchcancel',()=>finishPull(true));
+dialogHead.onpointerdown=event=>{
+  if(event.pointerType!=='mouse'||event.button!==0)return;
+  beginPull(event,event.target,true);
+  if(pull?.mouse)dialogHead.setPointerCapture(event.pointerId);
+};
+dialogHead.onpointermove=event=>{if(pull?.mouse)trackPull(event,event)};
+dialogHead.onpointerup=()=>{if(pull?.mouse)finishPull()};
+dialogHead.onlostpointercapture=()=>{if(pull?.mouse)finishPull(true)};
 function colorPicker(inForm) {
   return `<div class="swatches">${colorNames.map((name,i)=>{
     const tag=inForm?'label':'button';
@@ -279,6 +381,19 @@ function startOrder(type,more={}) {
   order={type,...more};
   showStep(0);
 }
+labels.forEach((label,i)=>{
+  const button=document.createElement('button');
+  button.type='button';
+  button.dataset.step=i;
+  button.setAttribute('aria-controls','request');
+  button.textContent=label;
+  button.onclick=()=>{
+    if(step!==i)showStep(i);
+    else content.scrollTop=0;
+    button.focus({preventScroll:true});
+  };
+  orderSteps.append(button);
+});
 function photoLabel() {
   if(!order.reference)return '';
   const {id,title}=order.reference;
@@ -315,7 +430,8 @@ function customer() {
 function orderRows() {
   const rows=[['نوع کار',categories[order.type].name],['مدل انتخابی',order.reference?.title],
     ['متریال',materials[order.material]],['رنگ',order.color===10?order.custom:colorNames[order.color]]];
-  if(order.type!==2)rows.push([sizeName(),fontDigits(measure(order.size))]);
+  const size=measure(order.size);
+  if(order.type!==2 && size!==null)rows.push([sizeName(),fontDigits(size)]);
   if(order.type===1)rows.push(['نوع کمد',wardrobeTypes[order.frame]],['نوع در',doorTypes[order.door]]);
   if(order.type===0) {
     kitchenOptions.forEach(([key,name,options])=>rows.push([name,options[order[key]]]));
@@ -324,9 +440,29 @@ function orderRows() {
   rows.push(['توضیحات',order.notes],['نام و نام خانوادگی',order.name],['شماره تماس',order.phone],['کد ملی',order.national],['آدرس محل کار',order.address]);
   return rows.filter(([,v])=>v);
 }
-function summary() {
+function incompleteFields(n) {
+  if(n===0)return [
+    ['frame','نوع کمد',order.type===1 && order.frame===undefined],
+    ['door','نوع در',order.type===1 && order.door===undefined],
+    ['material','متریال',order.material===undefined],
+    ['size',sizeName(),order.type!==2 && measure(order.size)===null],
+    ['color','رنگ',order.color===undefined],
+    ['custom','رنگ دلخواه',order.color===10 && !order.custom?.trim()]
+  ].filter(item=>item[2]);
+  if(n===2)return [
+    ['name','نام و نام خانوادگی',(order.name?.trim().length||0)<3],
+    ['phone','شماره تماس',!/^(?:0\d{10}|\+98\d{10})$/.test(normalize(order.phone).replace(/[\s-]/g,''))],
+    ['national','کد ملی',!/^\d{10}$/.test(normalize(order.national))],
+    ['address','آدرس محل کار',(order.address?.trim().length||0)<4]
+  ].filter(item=>item[2]);
+  return [];
+}
+function summary(pending) {
   const rows=orderRows().map(([label,value])=>`<dt>${label}</dt><dd><bdi>${escapeText(value)}</bdi></dd>`).join('');
+  const links=pending.map(({index,fields})=>`<button type="button" data-edit="${index}"><strong>تکمیل ${labels[index]}</strong>
+    <span>${fields.map(([,label])=>label).join('، ')}</span></button>`).join('');
   return `<p class="notice">پیش‌نمایش درخواست برای آقای راسخی. در این نسخه هیچ سفارشی ارسال یا ذخیره نمی‌شود.</p>
+    ${links?`<div class="incomplete">${links}</div>`:''}
     ${photoLabel()}<dl class="summary">${rows}</dl>`;
 }
 function updateTotal() {
@@ -354,8 +490,8 @@ function recordInput(event) {
   if(input.type==='checkbox'){
     order.extras=Array.from(content.querySelectorAll('[name=extras]:checked'),el=>Number(el.value));
   }else if(input.name==='type'){
-    const {color,custom,material}=order;
-    order={type:Number(input.value),color,custom,material};
+    const {color,custom,material,notes,name,phone,national,address}=order;
+    order={type:Number(input.value),color,custom,material,notes,name,phone,national,address};
     showStep(0);
     return;
   }else{
@@ -365,36 +501,43 @@ function recordInput(event) {
   updateTotal();
 }
 function validate(form) {
-  const errors={};
-  for(const el of form.querySelectorAll('input[type=text]:enabled')){
-    if(!el.value.trim())errors[el.name]='این قسمت را کامل کنید.';
+  const messages={
+    size:'اندازه را به صورت عددی بزرگ‌تر از صفر وارد کنید.',
+    phone:'شماره تماس را همراه با پیش‌شماره وارد کنید.',
+    national:'کد ملی باید ۱۰ رقم باشد.'
+  };
+  for(const [key,label] of incompleteFields(step)){
+    const input=form.elements.namedItem(key);
+    if(input?.type==='text')input.setCustomValidity(messages[key]||`${label} را کامل کنید.`);
   }
-  if(step===0 && order.type!==2 && measure(order.size)===null)errors.size='اندازه را به صورت عددی بزرگ‌تر از صفر وارد کنید.';
-  if(step===2){
-    const phone=normalize(order.phone).replace(/[\s-]/g,'');
-    if(!/^(?:0\d{10}|\+98\d{10})$/.test(phone))errors.phone='شماره تماس را همراه با پیش‌شماره وارد کنید.';
-    if(!/^\d{10}$/.test(normalize(order.national)))errors.national='کد ملی باید ۱۰ رقم باشد.';
-  }
-  for(const [key,error] of Object.entries(errors))form.elements.namedItem(key).setCustomValidity(error);
   return form.reportValidity();
 }
-function showStep(n) {
+function showStep(n,direction=0) {
   step=n;
-  const fields=[basics,details,customer,summary][step]();
-  const steps=labels.map((s,i)=>`<span class="${step===i?'current':''}">${s}</span>`).join('');
-  const next=['ادامه','اطلاعات مشتری','پیش‌نمایش سفارش','پایان پیش‌نمایش'][step];
-  show(step===3?'خلاصه سفارش':'برآورد قیمت و درخواست',`<div class="steps">${steps}</div>
+  const pending=step===3?[0,2].map(index=>({index,fields:incompleteFields(index)})).filter(item=>item.fields.length):[];
+  const fields=step===3?summary(pending):[basics,details,customer][step]();
+  const next=pending.length?'تکمیل '+labels[pending[0].index]:['ادامه','اطلاعات مشتری','پیش‌نمایش سفارش','پایان پیش‌نمایش'][step];
+  show(step===3?'خلاصه سفارش':'برآورد قیمت و درخواست',`
     <form id="request" autocomplete="off">${fields}
     <div class="total" aria-live="polite"><span>قیمت تقریبی</span><b id="amount"></b></div>
     <div class="tools">${step>0?'<button type="button" class="secondary" id="previous">بازگشت و ویرایش</button>':''}
-    <button type="submit" class="primary">${next}</button></div></form>`);
+    <button type="submit" class="primary">${next}</button></div></form>`,step);
   const form=byId('request');
+  if(direction && !reducedMotion.matches){
+    form.animate([{transform:`translateX(${direction*52}px)`,opacity:.4},{transform:'none',opacity:1}],
+      {duration:230,easing:'cubic-bezier(.22,.72,.18,1)'});
+  }
+  form.querySelectorAll('[data-edit]').forEach(btn=>btn.onclick=()=>showStep(Number(btn.dataset.edit)));
   syncCustom();
   updateTotal();
   form.oninput=recordInput;
   form.onsubmit=event=>{
     event.preventDefault();
-    if(step===3){modal.close();return}
+    if(step===3){
+      if(pending.length)showStep(pending[0].index);
+      else modal.close();
+      return;
+    }
     if(validate(form))showStep(step+1);
   };
   if(step>0)byId('previous').onclick=()=>showStep(step-1);
