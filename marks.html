@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>انتخاب نشان اشی‌کابین</title>
+<link rel="icon" href="images/ac-1.svg">
+<link rel="stylesheet" href="style.css">
+<style>
+  main{padding:clamp(36px,6vw,104px) 0}
+  .logos{display:grid;grid-template-columns:repeat(3,1fr);gap:3.5vw;margin-top:40px}
+  article{border-top:1px solid var(--line)}
+  article>img{display:block;width:48%;height:clamp(220px,21vw,350px);margin:auto;object-fit:contain}
+  h2{font-size:1.25rem;font-weight:700;margin:0 0 8px}
+  .brand{padding:24px 0;border-block:1px solid var(--line);margin-bottom:24px;justify-content:center}
+  .logos p{min-height:4em}
+  .label-button{color:var(--copper);padding:9px 0;font-size:.9rem;direction:ltr}
+  .tools{gap:10px}
+  .primary{padding:10px 17px}
+  h1{margin:8px 0 0;font-size:clamp(1.65rem,3.1vw,3rem)}
+  @media(max-width:860px){.logos{grid-template-columns:1fr;gap:38px}.logos article{max-width:520px;width:100%;margin:auto}article>img{height:240px;width:148px}.logos p{min-height:0}}
+</style>
+<main class="wrap">
+  <span class="eyebrow" lang="en">ASHI CABIN</span>
+  <h1>سه پیشنهاد برای نشان اشی‌کابین</h1>
+  <div class="logos"></div>
+</main>
+<script>
+const concepts=[
+  ['کنج','دو حرف A و C روی دو ضلع یک کابینت قرار گرفته‌اند. خط خالی وسط، درزِ بین دو در را تداعی می‌کند.'],
+  ['قوس','حرف C دور A را گرفته است. ترکیب خط منحنی و برش‌های مستقیم برای مهر و تصویر پروفایل مناسب است.'],
+  ['اتصال','لبه‌های مورب دو حرف مثل دو برش در هم می‌نشینند. فرم عریض آن با تابلو و دستگیره‌های کشیده هماهنگ است.']
+];
+document.querySelector('.logos').innerHTML=concepts.map(([title,desc],i)=>`<article>
+  <img src="images/ac-${i+1}.svg" alt="نشان ${title}">
+  <div class="brand"><img class="mark" src="images/ac-${i+1}.svg" alt=""><span><strong>اشی‌کابین</strong><span lang="en">ASHI CABIN</span></span></div>
+  <h2>${title}</h2><p>${desc}</p>
+  <div class="tools"><a class="primary" href="index.html?mark=${i+1}">دیدن روی سایت</a>
+   <a class="label-button" href="images/ac-${i+1}.svg" download="Ashi-Cabin-${i+1}.svg">دریافت SVG</a></div></article>`).join('');
+</script>
+</html>

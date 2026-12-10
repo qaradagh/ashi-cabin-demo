@@ -1,0 +1,300 @@
+'use strict';
+
+const categories = [
+  {name:'کابینت آشپزخانه', en:'Kitchen', image:'kitchen', position:'44% 50%',
+   items:[['kitchen','گردویی و سنگ روشن'],['classic','کلاسیک سفید'],['olive','زیتونی با جزیره منحنی']]},
+  {name:'کمد دیواری', en:'Wardrobe', image:'wardrobe', position:'58% 50%',
+   items:[['wardrobe','کمد شیشه‌ای با نور داخلی'],['sliding','کمد ریلی طوسی'],['linen','کمد سفید قاب‌دار']]},
+  {name:'تی‌وی وال', en:'TV Wall', image:'tv', position:'21% 50%',
+   items:[['tv','گردویی مینیمال'],['shelves','تراورتن با قفسه باز'],['stone','سنگ تیره و چوب شیاردار']]},
+  {name:'نمونه رنگ‌ها', en:'Finishes', image:'swatches', items:[]},
+  {name:'یراق‌آلات', en:'Hardware', image:'handles', position:'47% 50%',
+   items:[['handles','دستگیره خطی برنجی'],['hinge','لولای کابینت'],['recess','دستگیره مخفی']]},
+];
+const materials = ['ام‌دی‌اف (MDF)','هایگلاس','انزو','پلی‌اورتان'];
+const wardrobeTypes = ['چهارچوب‌دار','بدنه‌دار'];
+const doorTypes = ['ریلی','بازشو'];
+const colorNames = ['سفید براق','سفید مات','نقره‌ای متالیک','نقره‌ای براق','بتنی روشن','بتنی تیره','سون‌اوک براق','سون‌اوک برجسته','لیون روشن','لیون تیره','رنگ دلخواه'];
+const wood = 'url("images/swatches.webp")';
+const tones = [
+  'linear-gradient(140deg,#f4f4f2 20%,white 43%,#e1e1df 46%,#fff)',
+  '#f5f4ee','linear-gradient(65deg,#9e9f9c,#cececb,#a6a7a5)',
+  'linear-gradient(120deg,#898c8f,#eaeceb 49%,#a7aaac 51%,#c8c9c9)',
+  'linear-gradient(45deg,#bebcb6,#d8d5ce)','linear-gradient(35deg,#63605d,#84827e)',
+  `linear-gradient(120deg,transparent,#fff5 43%,transparent 48%),${wood} 85% 12%/230% auto`,
+  `${wood} 79% 51%/280% auto`,`${wood} 53% 32%/280% auto`,`${wood} 68% 82%/240% auto`,
+  'conic-gradient(#ab6747,#e3d6bc,#a3b68f,#7590a2,#ab6747)'
+];
+const kitchenOptions = [
+  ['upper','یونیت هوایی',['مدرن','کلاسیک']],
+  ['hinge','لولا',['آرام‌بند','معمولی']],
+  ['handle','دستگیره',['مخفی (بدون دستگیره)','با دستگیره']],
+  ['top','صفحه رویه',['۳ سانتی','۵ سانتی']],
+  ['backsplash','مابین کابینت',['ام‌دی‌اف (MDF)','ماربل شیت']],
+  ['sinkBox','یونیت زیر سینک',['PVC (ضدآب)','ام‌دی‌اف (MDF)']],
+  ['island','کمد جزیره',['کرو (منحنی)','ساده']],
+  ['hood','هود',['مخفی','تلویزیونی']],
+  ['stove','اجاق گاز',['صفحه‌ای','مبله']],
+  ['sink','سینک',['توکار','روکار']],
+  ['fridge','یخچال',['تک‌قلو','دوقلو','ساید']],
+  ['samovar','جای سماور',['روگازی','معمولی']]
+];
+const appliances = ['ماشین لباسشویی','ماشین ظرفشویی','فر','مایکروفر','پکیج'];
+const kitchenPrices = [31000000,37000000,45000000,65000000];
+const wardrobePrices = [[16000000,20000000],[22000000,28000000]];
+const labels = ['نوع کار','جزئیات','مشخصات','پیش‌نمایش'];
+const money = new Intl.NumberFormat('fa-IR',{maximumFractionDigits:0});
+const byId = id => document.getElementById(id);
+const modal = byId('modal');
+const content = byId('content');
+const panels = byId('panels');
+const pager = document.querySelector('.pager');
+const icon = name => `<svg class="icon" aria-hidden="true"><use href="#${name}"></use></svg>`;
+const escapeText = value => String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const photoSource = id => id.startsWith('data:image/webp;base64,') ? id : `images/${id}.webp`;
+categories.forEach((category,index)=>{
+  const album=window.ashiPhotos?.[index];
+  if(!album?.length)return;
+  category.items=album.map(({src,title})=>[src,title]);
+  category.image=album[0].src;
+});
+const fontDigits = n => n.toLocaleString('fa-IR');
+function normalize(value) {
+  return String(value).trim().replace(/[۰-۹٠-٩]/g,ch=>String(ch.charCodeAt(0)&15)).replace(/[٫،,]/g,'.');
+}
+function measure(value) {
+  const n=normalize(value);
+  return /^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/.test(n) && Number(n)>0 && Number(n)<=100000 ? Number(n) : null;
+}
+function estimate(order) {
+  if(order.type===2 || (order.type===1 && order.material>=2))return 'برای قیمت با کارگاه تماس بگیرید';
+  if(order.material===undefined || (order.type===1 && order.frame===undefined))return 'مشخصات کار را انتخاب کنید';
+  const value=measure(order.size);
+  if(value===null)return 'اندازه را وارد کنید';
+  const rate=order.type===0 ? kitchenPrices[order.material]*1.2 : wardrobePrices[order.frame][order.material];
+  return money.format(Math.round(value*rate))+' تومان';
+}
+
+let active=0;
+let order={};
+let galleryIndex=0;
+let step=0;
+const choice = new URLSearchParams(location.search).get('mark');
+if(['1','2','3'].includes(choice))document.querySelector('.mark').src=`images/ac-${choice}.svg`;
+function activate(index) {
+  active=index;
+  Array.from(panels.children).forEach((el,i)=>el.classList.toggle('open',i===index));
+  Array.from(pager.children).forEach((el,i)=>el.setAttribute('aria-pressed',String(i===index)));
+}
+categories.forEach((c,index)=>{
+  const panel=document.createElement('button');
+  panel.className='panel';
+  panel.style.setProperty('--position',c.position||'center');
+  panel.setAttribute('aria-label','مشاهده گالری '+c.name);
+  panel.innerHTML=`<img src="${photoSource(c.image)}" alt="" fetchpriority="${index===0?'high':'auto'}">
+    <span class="plus">${icon('plus')}</span>
+    <span class="caption"><span lang="en" class="latin">${c.en.toUpperCase()}</span><b>${c.name}</b>
+    <span class="explore">${icon('grid')}مشاهده گالری</span></span>`;
+  panel.onpointerenter=event=>{
+    if(event.pointerType==='mouse' && matchMedia('(min-width:701px)').matches && active!==index) activate(index);
+  };
+  panel.onfocus=()=>{if(panel.matches(':focus-visible') && matchMedia('(min-width:701px)').matches)activate(index)};
+  panel.onclick=()=>openGallery(index);
+  panels.append(panel);
+  const dot=document.createElement('button');
+  dot.setAttribute('aria-label',c.name);
+  dot.onclick=()=>activate(index);
+  pager.append(dot);
+});
+activate(0);
+
+function toggleNav(open) {
+  byId('nav').classList.toggle('visible',open);
+  byId('burger').setAttribute('aria-expanded',String(open));
+}
+byId('burger').onclick=()=>toggleNav(!byId('nav').classList.contains('visible'));
+document.addEventListener('click',event=>{if(!event.target.closest('#burger'))toggleNav(false)});
+document.addEventListener('keydown',event=>{if(event.key==='Escape')toggleNav(false)});
+byId('galleryNav').onclick=()=>openGallery(active);
+document.querySelectorAll('[data-start]').forEach(button=>button.onclick=()=>startOrder(active<3?active:0));
+function show(title,html) {
+  byId('modalTitle').textContent=title;
+  content.innerHTML=html;
+  if(!modal.open)modal.showModal();
+  modal.scrollTop=0;
+  byId('closeDialog').focus({preventScroll:true});
+}
+byId('closeDialog').onclick=()=>modal.close();
+modal.addEventListener('click',e=>{
+  if(e.target!==modal)return;
+  const b=modal.getBoundingClientRect();
+  if(e.clientX<b.left || e.clientX>b.right || e.clientY<b.top || e.clientY>b.bottom)modal.close();
+});
+modal.onclose=()=>{order={};content.replaceChildren();};
+function colorPicker(inForm) {
+  return `<div class="swatches">${colorNames.map((name,i)=>{
+    const tag=inForm?'label':'button';
+    const input=inForm?`<input type="radio" name="color" value="${i}" ${order.color===i?'checked':''} required>`:'';
+    return `<${tag} class="swatch ${i===10?'custom':''}" data-swatch="${i}">${input}<i style='--tone:${tones[i]}'></i>${name}</${tag}>`;
+  }).join('')}</div>`;
+}
+function openGallery(index) {
+  galleryIndex=index;
+  const cat=categories[index];
+  const tabs=categories.map((c,i)=>`<button data-tab="${i}" aria-pressed="${i===index}">${c.name}</button>`).join('');
+  const cards=cat.items.map(([id,name],i)=>`<button class="photo-card" data-photo="${i}">
+    <img src="${photoSource(id)}" alt="">${icon('expand')}${escapeText(name)}</button>`).join('');
+  const grid=(index===3?colorPicker(false):'')+(cards?`<div class="cards">${cards}</div>`:'');
+  const hint=index===3?'رنگ‌ها تقریبی‌اند. برای انتخاب نهایی، نمونه فیزیکی را ببینید.':'تصاویر گالری در نسخه آزمایشی برای آشنایی با مدل‌ها هستند.';
+  show('گالری محصولات',`<div class="tabs">${tabs}</div>${grid}<div class="tools"><small class="muted">${hint}</small>
+    <button class="primary" id="fromGallery">برآورد قیمت</button></div>`);
+  content.querySelectorAll('[data-tab]').forEach(btn=>btn.onclick=()=>openGallery(Number(btn.dataset.tab)));
+  content.querySelectorAll('[data-photo]').forEach(btn=>btn.onclick=()=>openPhoto(Number(btn.dataset.photo)));
+  content.querySelectorAll('[data-swatch]').forEach(btn=>btn.onclick=()=>startOrder(0,{color:Number(btn.dataset.swatch)}));
+  byId('fromGallery').onclick=()=>startOrder(index<3?index:0);
+}
+function openPhoto(i) {
+  const [id,title]=categories[galleryIndex].items[i];
+  show(title,`<img class="detail-img" src="${photoSource(id)}" alt="${escapeText(title)}">
+    <div class="tools"><button class="secondary" id="backGallery">بازگشت به گالری</button>
+    <button class="primary" id="choosePhoto">درخواست مشابه</button></div>`);
+  byId('backGallery').onclick=()=>openGallery(galleryIndex);
+  byId('choosePhoto').onclick=()=>{
+    const defaults=galleryIndex===4?{handle:id==='handles'?1:id==='recess'?0:undefined}:{};
+    startOrder(galleryIndex>2?0:galleryIndex,{...defaults,reference:{id,title}});
+  };
+}
+function group(key,name,options,multiple=false,required=false) {
+  const selected=order[key];
+  return `<fieldset class="${multiple?'full':''}"><legend>${name}</legend><div class="choice-row">${options.map((option,i)=>{
+    const checked=multiple?selected?.includes(i):selected===i;
+    return `<label><input type="${multiple?'checkbox':'radio'}" name="${key}" value="${i}" ${checked?'checked':''} ${required?'required':''}>
+      <span>${option}</span></label>`;
+  }).join('')}</div></fieldset>`;
+}
+function field(key,name,attrs='',placeholder='') {
+  return `<label class="field"><span>${name}</span><input type="text" name="${key}" value="${escapeText(order[key])}" placeholder="${placeholder}" ${attrs} required></label>`;
+}
+function startOrder(type,more={}) {
+  order={type,...more};
+  showStep(0);
+}
+function photoLabel() {
+  if(!order.reference)return '';
+  const {id,title}=order.reference;
+  return `<div class="picked"><img src="${photoSource(id)}" alt=""><span>مدل انتخابی · ${escapeText(title)}</span>
+    <button type="button" id="removePhoto">حذف مدل</button></div>`;
+}
+function sizeName(){return order.type===0?'محیط آشپزخانه (متر)':'متراژ کمد (متر مربع)'}
+function basics() {
+  return `${photoLabel()}<div class="fields">
+    <div class="full">${group('type','نوع کار',categories.slice(0,3).map(c=>c.name),false,true)}</div>
+    ${order.type===1?group('frame','نوع کمد',wardrobeTypes,false,true)+group('door','نوع در',doorTypes,false,true):''}
+    <div class="full">${group('material','متریال',materials,false,true)}</div>
+    ${order.type!==2?field('size',sizeName(),'inputmode="decimal" maxlength="12"','مثلاً ۴٫۵'):''}
+    <fieldset class="full"><legend>رنگ</legend>${colorPicker(true)}</fieldset>
+    <div class="full" id="customBox">${field('custom','نام یا کد رنگ دلخواه','maxlength="100"')}</div>
+  </div>`;
+}
+function details() {
+  const options=order.type===0?kitchenOptions.map(args=>group(...args)).join('')+group('extras','امکانات و تجهیزات اضافه',appliances,true):'';
+  return `<div class="fields">
+    ${options?'<p class="muted full">مواردی را که برای آشپزخانه در نظر دارید انتخاب کنید. می‌توانید گزینه‌های نامشخص را خالی بگذارید.</p>':''}
+    ${options}<label class="field full"><span>توضیحات تکمیلی (اختیاری)</span>
+    <textarea name="notes" placeholder="ابعاد، محل نصب یا جزئیات مورد نظرتان" maxlength="700">${escapeText(order.notes)}</textarea></label></div>`;
+}
+function customer() {
+  return `<p class="notice">این فرم آزمایشی است. از اطلاعات نمونه استفاده کنید. اطلاعات شما فقط در همین پیش‌نمایش نمایش داده می‌شود.</p>
+    <div class="fields">
+    ${field('name','نام و نام خانوادگی','maxlength="85" minlength="3" autocomplete="off"')}
+    ${field('phone','شماره تماس','maxlength="18" inputmode="tel" dir="ltr" autocomplete="off"','09xxxxxxxxx')}
+    ${field('national','کد ملی','maxlength="10" inputmode="numeric" dir="ltr" autocomplete="off"','۱۰ رقم')}
+    ${field('address','آدرس محل کار','maxlength="250" minlength="4" autocomplete="off"')}</div>
+    <div class="tools"><button type="button" class="secondary" id="fake">پر کردن با اطلاعات نمونه</button></div>`;
+}
+function orderRows() {
+  const rows=[['نوع کار',categories[order.type].name],['مدل انتخابی',order.reference?.title],
+    ['متریال',materials[order.material]],['رنگ',order.color===10?order.custom:colorNames[order.color]]];
+  if(order.type!==2)rows.push([sizeName(),fontDigits(measure(order.size))]);
+  if(order.type===1)rows.push(['نوع کمد',wardrobeTypes[order.frame]],['نوع در',doorTypes[order.door]]);
+  if(order.type===0) {
+    kitchenOptions.forEach(([key,name,options])=>rows.push([name,options[order[key]]]));
+    rows.push(['تجهیزات اضافه',order.extras?.map(i=>appliances[i]).join('، ')]);
+  }
+  rows.push(['توضیحات',order.notes],['نام و نام خانوادگی',order.name],['شماره تماس',order.phone],['کد ملی',order.national],['آدرس محل کار',order.address]);
+  return rows.filter(([,v])=>v);
+}
+function summary() {
+  const rows=orderRows().map(([label,value])=>`<dt>${label}</dt><dd><bdi>${escapeText(value)}</bdi></dd>`).join('');
+  return `<p class="notice">پیش‌نمایش درخواست برای آقای راسخی. در این نسخه هیچ سفارشی ارسال یا ذخیره نمی‌شود.</p>
+    ${photoLabel()}<dl class="summary">${rows}</dl>`;
+}
+function updateTotal() {
+  byId('amount').textContent=estimate(order);
+}
+function syncCustom() {
+  if(!byId('customBox'))return;
+  const visible=order.color===10;
+  byId('customBox').hidden=!visible;
+  byId('customBox').querySelector('input').disabled=!visible;
+}
+function recordInput(event) {
+  const input=event.target;
+  if(!input.name)return;
+  input.setCustomValidity('');
+  if(input.type==='checkbox'){
+    order.extras=Array.from(content.querySelectorAll('[name=extras]:checked'),el=>Number(el.value));
+  }else if(input.name==='type'){
+    const {color,custom,material}=order;
+    order={type:Number(input.value),color,custom,material};
+    showStep(0);
+    return;
+  }else{
+    order[input.name]=input.type==='radio'?Number(input.value):input.value;
+  }
+  syncCustom();
+  updateTotal();
+}
+function validate(form) {
+  const errors={};
+  for(const el of form.querySelectorAll('input[type=text]:enabled')){
+    if(!el.value.trim())errors[el.name]='این قسمت را کامل کنید.';
+  }
+  if(step===0 && order.type!==2 && measure(order.size)===null)errors.size='اندازه را به صورت عددی بزرگ‌تر از صفر وارد کنید.';
+  if(step===2){
+    const phone=normalize(order.phone).replace(/[\s-]/g,'');
+    if(!/^(?:0\d{10}|\+98\d{10})$/.test(phone))errors.phone='شماره تماس را همراه با پیش‌شماره وارد کنید.';
+    if(!/^\d{10}$/.test(normalize(order.national)))errors.national='کد ملی باید ۱۰ رقم باشد.';
+  }
+  for(const [key,error] of Object.entries(errors))form.elements.namedItem(key).setCustomValidity(error);
+  return form.reportValidity();
+}
+function showStep(n) {
+  step=n;
+  const fields=[basics,details,customer,summary][step]();
+  const steps=labels.map((s,i)=>`<span class="${step===i?'current':''}">${s}</span>`).join('');
+  const next=['ادامه','اطلاعات مشتری','پیش‌نمایش سفارش','پایان پیش‌نمایش'][step];
+  show(step===3?'خلاصه سفارش':'برآورد قیمت و درخواست',`<div class="steps">${steps}</div>
+    <form id="request" autocomplete="off">${fields}
+    <div class="total" aria-live="polite"><span>قیمت تقریبی</span><b id="amount"></b></div>
+    <div class="tools">${step>0?'<button type="button" class="secondary" id="previous">بازگشت و ویرایش</button>':''}
+    <button type="submit" class="primary">${next}</button></div></form>`);
+  const form=byId('request');
+  syncCustom();
+  updateTotal();
+  form.oninput=recordInput;
+  form.onsubmit=event=>{
+    event.preventDefault();
+    if(step===3){modal.close();return}
+    if(validate(form))showStep(step+1);
+  };
+  if(step>0)byId('previous').onclick=()=>showStep(step-1);
+  if(byId('removePhoto')) {
+    if(step===3)byId('removePhoto').remove();
+    else byId('removePhoto').onclick=()=>{delete order.reference;showStep(0)};
+  }
+  if(step===2)byId('fake').onclick=()=>{
+    Object.assign(order,{name:'مشتری آزمایشی',phone:'۰۹۰۰۰۰۰۰۰۰۰',national:'۰۰۰۰۰۰۰۰۰۰',address:'تبریز، نشانی آزمایشی'});
+    showStep(2);
+  };
+}
