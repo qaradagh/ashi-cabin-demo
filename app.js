@@ -15,14 +15,13 @@ const materials = ['ام‌دی‌اف (MDF)','هایگلاس','انزو','پل�
 const wardrobeTypes = ['چهارچوب‌دار','بدنه‌دار'];
 const doorTypes = ['ریلی','بازشو'];
 const colorNames = ['سفید براق','سفید مات','نقره‌ای متالیک','نقره‌ای براق','بتنی روشن','بتنی تیره','سون‌اوک براق','سون‌اوک برجسته','لیون روشن','لیون تیره','رنگ دلخواه'];
-const wood = 'url("images/swatches.webp")';
+const finish = name => `url("images/${name}.webp") center / cover no-repeat`;
 const tones = [
   'linear-gradient(140deg,#f4f4f2 20%,white 43%,#e1e1df 46%,#fff)',
   '#f5f4ee','linear-gradient(65deg,#9e9f9c,#cececb,#a6a7a5)',
   'linear-gradient(120deg,#898c8f,#eaeceb 49%,#a7aaac 51%,#c8c9c9)',
   'linear-gradient(45deg,#bebcb6,#d8d5ce)','linear-gradient(35deg,#63605d,#84827e)',
-  `linear-gradient(120deg,transparent,#fff5 43%,transparent 48%),${wood} 85% 12%/230% auto`,
-  `${wood} 79% 51%/280% auto`,`${wood} 53% 32%/280% auto`,`${wood} 68% 82%/240% auto`,
+  finish('son-oak-gloss'),finish('son-oak-embossed'),finish('lyon-light'),finish('lyon-dark'),
   'conic-gradient(#ab6747,#e3d6bc,#a3b68f,#7590a2,#ab6747)'
 ];
 const kitchenOptions = [
@@ -125,10 +124,12 @@ document.addEventListener('keydown',event=>{if(event.key==='Escape')toggleNav(fa
 byId('galleryNav').onclick=()=>openGallery(active);
 document.querySelectorAll('[data-start]').forEach(button=>button.onclick=()=>startOrder(active<3?active:0));
 function show(title,html) {
+  modal.onkeydown=null;
+  byId('photoCount').hidden=true;
   byId('modalTitle').textContent=title;
   content.innerHTML=html;
   if(!modal.open)modal.showModal();
-  modal.scrollTop=0;
+  content.scrollTop=0;
   byId('closeDialog').focus({preventScroll:true});
 }
 byId('closeDialog').onclick=()=>modal.close();
@@ -137,7 +138,12 @@ modal.addEventListener('click',e=>{
   const b=modal.getBoundingClientRect();
   if(e.clientX<b.left || e.clientX>b.right || e.clientY<b.top || e.clientY>b.bottom)modal.close();
 });
-modal.onclose=()=>{order={};content.replaceChildren();};
+modal.onclose=()=>{
+  if(modal.open)return; // A previous close event may arrive after a quick reopen.
+  modal.onkeydown=null;
+  order={};
+  content.replaceChildren();
+};
 function colorPicker(inForm) {
   return `<div class="swatches">${colorNames.map((name,i)=>{
     const tag=inForm?'label':'button';
@@ -160,15 +166,102 @@ function openGallery(index) {
   content.querySelectorAll('[data-swatch]').forEach(btn=>btn.onclick=()=>startOrder(0,{color:Number(btn.dataset.swatch)}));
   byId('fromGallery').onclick=()=>startOrder(index<3?index:0);
 }
-function openPhoto(i) {
-  const [id,title]=categories[galleryIndex].items[i];
-  show(title,`<img class="detail-img" src="${photoSource(id)}" alt="${escapeText(title)}">
+function openPhoto(initial) {
+  const category=galleryIndex, {items,name}=categories[category];
+  const total=items.length, scroll=content.scrollTop;
+  let current=initial;
+  const arrows=total>1?`
+    <button class="photo-arrow prev" id="prevPhoto" aria-label="عکس قبلی" aria-keyshortcuts="ArrowRight">${icon('chevron')}</button>
+    <button class="photo-arrow next" id="nextPhoto" aria-label="عکس بعدی" aria-keyshortcuts="ArrowLeft">${icon('chevron')}</button>`:'';
+  show(items[current][1],`<div class="photo-viewer" role="group" aria-label="عکس‌های ${escapeText(name)}">
+      <div class="photo-window"><div class="photo-track"></div></div>${arrows}
+    </div>
     <div class="tools"><button class="secondary" id="backGallery">بازگشت به گالری</button>
     <button class="primary" id="choosePhoto">درخواست مشابه</button></div>`);
-  byId('backGallery').onclick=()=>openGallery(galleryIndex);
+  const viewport=content.querySelector('.photo-window'),track=viewport.firstElementChild;
+  const counter=byId('photoCount');
+  counter.hidden=total<2;
+  const wrap=n=>(n+total)%total;
+  // The next picture enters from the left in the Persian gallery.
+  const slides=(total>1?[0,-1,1]:[0]).map(offset=>{
+    const frame=document.createElement('div'),image=new Image();
+    frame.className='photo-frame';
+    frame.style.transform=`translateX(${-100*offset}%)`;
+    if(offset)frame.setAttribute('aria-hidden','true');
+    else image.className='detail-img';
+    image.draggable=false;
+    frame.append(image);
+    track.append(frame);
+    return {offset,image};
+  });
+  function renderPhoto(){
+    for(const {offset,image} of slides){
+      const [id,title]=items[wrap(current+offset)];
+      image.src=photoSource(id);
+      image.alt=offset?'':title;
+    }
+    byId('modalTitle').textContent=items[current][1];
+    counter.textContent=`${fontDigits(current+1)} از ${fontDigits(total)}`;
+  }
+  renderPhoto();
+  byId('backGallery').onclick=()=>{
+    openGallery(category);
+    content.scrollTop=scroll;
+    const card=content.querySelector(`[data-photo="${current}"]`);
+    card.focus({preventScroll:true});
+    card.scrollIntoView({block:'nearest',behavior:'instant'});
+  };
   byId('choosePhoto').onclick=()=>{
-    const defaults=galleryIndex===4?{handle:id==='handles'?1:id==='recess'?0:undefined}:{};
-    startOrder(galleryIndex>2?0:galleryIndex,{...defaults,reference:{id,title}});
+    const [id,title]=items[current];
+    const defaults=category===4?{handle:id==='handles'?1:id==='recess'?0:undefined}:{};
+    startOrder(category>2?0:category,{...defaults,reference:{id,title}});
+  };
+  if(total<2)return;
+  let drag=null,animation;
+  function move(delta,travel=0){
+    drag=null;
+    animation?.cancel();
+    const from=travel-delta*track.clientWidth;
+    if(delta){
+      current=wrap(current+delta);
+      renderPhoto();
+    }
+    track.style.transform='';
+    if(from && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+      animation=track.animate([{transform:`translateX(${from}px)`},{transform:'translateX(0)'}],
+        {duration:delta?340:200,easing:'cubic-bezier(.22,.72,.18,1)'});
+    }
+  }
+  byId('prevPhoto').onclick=()=>move(-1);
+  byId('nextPhoto').onclick=()=>move(1);
+  modal.onkeydown=e=>{
+    if(e.altKey||e.ctrlKey||e.metaKey||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+    e.preventDefault();
+    move(e.key==='ArrowLeft'?1:-1);
+  };
+  viewport.onpointerdown=e=>{
+    if(!e.isPrimary){if(drag)move(0,drag.travel);return}
+    if(e.button!==0 || drag)return;
+    animation?.cancel();
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0};
+    viewport.setPointerCapture(e.pointerId);
+  };
+  viewport.onpointermove=e=>{
+    if(drag?.id!==e.pointerId)return;
+    const x=e.clientX-drag.x, y=e.clientY-drag.y;
+    if(!drag.travel && (Math.abs(x)<5 || Math.abs(x)<Math.abs(y)))return;
+    const limit=track.clientWidth;
+    drag.travel=Math.max(-limit,Math.min(limit,x));
+    track.style.transform=`translateX(${drag.travel}px)`;
+  };
+  viewport.onpointerup=e=>{
+    if(drag?.id!==e.pointerId)return;
+    const x=e.clientX-drag.x, y=e.clientY-drag.y;
+    const swipe=Math.abs(x)>Math.min(65,viewport.clientWidth*.14) && Math.abs(x)>Math.abs(y)*1.2;
+    move(swipe?Math.sign(x):0,drag.travel);
+  };
+  viewport.onpointercancel=viewport.onlostpointercapture=e=>{
+    if(drag?.id===e.pointerId)move(0,drag.travel);
   };
 }
 function group(key,name,options,multiple=false,required=false) {
