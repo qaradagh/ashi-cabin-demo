@@ -89,7 +89,7 @@ h2{font-weight:700;font-size:clamp(1.65rem,3vw,3.2rem);line-height:1.5;margin:.5
 .map{margin-block-start:20px;color:var(--copper);font-weight:600;width:fit-content}
 .map:hover{text-decoration:underline}
 .channels p,.channels .studio-phone{display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--line);padding-block:15px}
-.studio-phone bdi{font-weight:700;white-space:nowrap;color:var(--copper);font-variant-numeric:tabular-nums}
+.studio-phone bdi{font-weight:700;white-space:nowrap;color:var(--copper);font-variant-numeric:proportional-nums}
 .studio-phone:hover bdi,.studio-phone:focus-visible bdi{text-decoration:underline;text-underline-offset:.25em}
 .total .studio-phone{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:6px 15px;background:var(--paper);border-radius:6px;color:var(--copper)}
 .total .studio-phone span{display:none}
