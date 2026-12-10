@@ -120,7 +120,11 @@ dialog.dismissing::backdrop{opacity:0}
 }
 .icon-button{flex:none;width:42px;height:42px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line);background:var(--tile)}
 .icon-button:hover{background:var(--soft)}
-#content{min-height:0;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#806a564d transparent;padding:25px 30px 30px}
+#contentTrack{position:relative;min-height:0;display:flex;flex-direction:column}
+.dialog-page{min-height:0;flex:auto;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#806a564d transparent;padding:25px 30px 30px}
+.dialog-page[inert]{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#contentTrack.sliding{will-change:transform;user-select:none;-webkit-user-select:none}
+#contentTrack.sliding .dialog-page{pointer-events:none;scrollbar-color:transparent transparent}
 .tabs,.tools,.choice-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .tabs{margin-bottom:22px}
 .tabs button,.choice-row label span{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:8px 15px;background:var(--tile);border:1px solid var(--line);border-radius:9px;font-size:.92rem;min-height:43px}
@@ -159,7 +163,8 @@ dialog .secondary:hover{background:#fff9efc9}
 .steps button{flex:1;min-width:0;min-height:44px;padding:6px 0;text-align:center;white-space:nowrap;border-bottom:3px solid var(--line);transition:background .18s,border-color .18s,color .18s}
 .steps button:focus-visible{outline-offset:-3px}
 @media(hover:hover){.steps button:hover{background:#fff7ec40;border-color:#945e36;color:#583019}}
-.steps .current{border-color:#8b522c;color:#653919;font-weight:600}
+.steps .current{position:relative;color:#653919;font-weight:600}
+.step-line{position:absolute;bottom:-3px;inset-inline:0;height:3px;background:#8b522c;pointer-events:none;z-index:1}
 .incomplete{display:grid;gap:8px;margin-bottom:18px}
 .incomplete button{display:flex;flex-wrap:wrap;align-items:center;gap:3px 14px;padding:10px 14px;border:1px solid var(--line);background:var(--tile);border-radius:9px;text-align:start;font-size:.9rem}
 .incomplete button strong{color:#673c1e}
@@ -259,7 +264,7 @@ input[type=radio],input[type=checkbox]{accent-color:#8b572e}
   .photo-arrow{width:44px;height:44px}
   .photo-arrow.next{left:8px}
   .photo-arrow.prev{right:8px}
-  #content{padding:17px 17px calc(22px + env(safe-area-inset-bottom))}
+  .dialog-page{padding:17px 17px calc(22px + env(safe-area-inset-bottom))}
   .dialog-head h2{font-size:1.1rem}
   .tabs{gap:6px;margin-bottom:16px}
   .tabs button{padding:5px 10px;font-size:.86rem;min-height:37px}
@@ -280,11 +285,17 @@ input[type=radio],input[type=checkbox]{accent-color:#8b572e}
 }
 @media(max-width:700px),(pointer:coarse){
   .dialog-head::before{content:'';position:absolute;top:7px;left:50%;transform:translateX(-50%);width:38px;height:4px;border-radius:4px;background:#46382c53}
+  /* Keep the drag surface and step labels stationary even for a short form. */
+  dialog:has(#orderSteps:not([hidden])){height:94svh}
+  #orderSteps:not([hidden])+#contentTrack{flex:auto}
+  .order-page{display:flex;flex-direction:column;min-height:100%}
+  .order-page>*{flex-shrink:0}
+  .step-end{margin-top:auto}
 }
 @media(max-height:480px){
   .dialog-head{padding-block:10px 5px}
   .steps{padding-top:0}
-  #content{padding-block-start:12px}
+  .dialog-page{padding-block-start:12px}
 }
 @media(max-width:360px){.top .primary .icon{display:none}.actions{gap:5px}}
 @media(prefers-reduced-transparency:reduce){

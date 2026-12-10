@@ -47,6 +47,10 @@ const byId = id => document.getElementById(id);
 const modal = byId('modal');
 const content = byId('content');
 const orderSteps = byId('orderSteps');
+const contentTrack = byId('contentTrack');
+const stepLine = document.createElement('span');
+stepLine.className='step-line';
+stepLine.setAttribute('aria-hidden','true');
 const panels = byId('panels');
 const pager = document.querySelector('.pager');
 const icon = name => `<svg class="icon" aria-hidden="true"><use href="#${name}"></use></svg>`;
@@ -132,12 +136,16 @@ function show(title,html,orderStep) {
   if(!orderSteps.hidden){
     Array.from(orderSteps.children).forEach((btn,i)=>{
       btn.classList.toggle('current',i===orderStep);
-      if(i===orderStep)btn.setAttribute('aria-current','step');
+      if(i===orderStep){
+        btn.setAttribute('aria-current','step');
+        btn.append(stepLine);
+      }
       else btn.removeAttribute('aria-current');
     });
   }
   byId('modalTitle').textContent=title;
-  content.innerHTML=html;
+  if(typeof html==='string')content.innerHTML=html;
+  else content.replaceChildren(html);
   if(!modal.open)modal.showModal();
   content.scrollTop=0;
   byId('closeDialog').focus({preventScroll:true});
@@ -157,8 +165,69 @@ modal.onclose=()=>{
 };
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const dialogHead=modal.querySelector('.dialog-head');
-let pull=null, sheetMotion=null;
+let pull=null, sheetMotion=null, turn=null;
+const translateX=x=>'translate3d('+x+'px,0,0)';
+function clearTurn(){
+  if(!turn)return;
+  turn.slide?.cancel();
+  turn.line?.cancel();
+  turn.peer.remove();
+  contentTrack.classList.remove('sliding');
+  contentTrack.style.transform='';
+  stepLine.style.transform='';
+  turn=null;
+}
+function startTurn(){
+  const buttons=orderSteps.children;
+  const stride=buttons[0].getBoundingClientRect().left-buttons[1].getBoundingClientRect().left;
+  const width=contentTrack.getBoundingClientRect().width;
+  const peer=document.createElement('div');
+  peer.className='dialog-page';
+  peer.inert=true;
+  peer.hidden=true;
+  peer.setAttribute('aria-hidden','true');
+  turn={width,stride,peer,direction:0,x:0};
+  contentTrack.append(peer);
+  contentTrack.classList.add('sliding');
+}
+function dragTurn(dx){
+  const t=turn,sign=Math.sign(dx),index=step+sign;
+  const direction=index>=0 && index<labels.length?sign:0;
+  if(direction!==t.direction){
+    t.direction=direction;
+    t.peer.hidden=!direction;
+    if(direction){
+      // In RTL, the next page waits on the left and travels right with the finger.
+      t.peer.style.transform='translateX('+(-direction*100)+'%)';
+      t.peer.replaceChildren(buildStep(index));
+    }
+  }
+  t.x=direction?sign*Math.min(Math.abs(dx),t.width):38*Math.tanh(dx/190);
+  contentTrack.style.transform=translateX(t.x);
+  stepLine.style.transform=translateX(direction?-t.x/t.width*t.stride:0);
+}
+function settleTurn(commit){
+  const t=turn;
+  const delta=commit?t.direction:0;
+  const goal=delta*t.width;
+  const remaining=Math.abs(goal-t.x)/t.width;
+  t.finish=()=>{
+    if(turn!==t)return;
+    if(delta)showStep(step+delta,t.peer.firstElementChild);
+    else clearTurn();
+  };
+  if(reducedMotion.matches || remaining<.002){t.finish();return}
+  const timing={
+    duration:(delta?165:145)+Math.min(1,remaining)*145,
+    easing:'cubic-bezier(.20,.76,.23,1)',fill:'forwards'
+  };
+  const glide=(el,x)=>el.animate([{transform:el.style.transform},{transform:translateX(x)}],timing);
+  t.slide=glide(contentTrack,goal);
+  t.line=glide(stepLine,-delta*t.stride);
+  t.slide.onfinish=t.finish;
+}
 function resetPull(){
+  clearTurn();
   pull=null;
   sheetMotion?.cancel();
   sheetMotion=null;
@@ -167,6 +236,7 @@ function resetPull(){
 }
 function beginPull(point,target,mouse=false){
   if(!modal.open || modal.classList.contains('dismissing') || window.visualViewport?.scale>1.01)return;
+  turn?.finish?.();
   if(target.closest('#closeDialog,.photo-arrow,a,input,textarea,select,[contenteditable]'))return;
   const down=dialogHead.contains(target) || content.scrollTop<=0;
   const form=mouse?null:byId('request');
@@ -179,16 +249,18 @@ function trackPull(event,point){
   if(!pull.axis){
     if(Math.max(Math.abs(dx),Math.abs(dy))<7)return;
     // Lock a single direction. A scroll that started mid-form stays a scroll.
-    if(pull.form && Math.abs(dx)>Math.abs(dy)*1.32)pull.axis='x';
+    if(pull.form && Math.abs(dx)>Math.abs(dy)*1.32){
+      pull.axis='x';
+      startTurn();
+    }
     else if(pull.down && dy>Math.abs(dx)*1.25)pull.axis='y';
     else {pull=null;return}
     sheetMotion?.cancel();
   }
   if(event.cancelable)event.preventDefault();
   if(pull.axis==='x'){
-    const edge=(step===0&&dx>0)||(step===labels.length-1&&dx<0);
     pull.distance=dx;
-    pull.form.style.translate=Math.sign(dx)*Math.min(95,Math.abs(dx)*(edge ? .12 : .55))+'px 0';
+    dragTurn(dx);
   }else{
     pull.distance=Math.max(0,dy);
     modal.style.translate='0 '+pull.distance+'px';
@@ -198,25 +270,23 @@ function finishPull(cancel=false){
   const g=pull;
   pull=null;
   if(!g?.axis)return;
-  const side=g.axis==='x',node=side?g.form:modal;
-  const from=node.style.translate;
-  node.style.translate='';
   const distance=Math.abs(g.distance);
-  const threshold=side?Math.min(92,modal.clientWidth*.18):Math.min(135,Math.max(80,modal.clientHeight*.16));
-  const flick=distance>(side?40:65) && distance/(performance.now()-g.start)>.65;
-  const commit=!cancel && (distance>=threshold || flick);
-  if(side && commit){
-    const direction=-Math.sign(g.distance),next=step+direction;
-    if(next>=0 && next<labels.length){showStep(next,direction);return}
+  const speed=distance/Math.max(1,performance.now()-g.start);
+  if(g.axis==='x'){
+    settleTurn(!cancel && (distance>=Math.min(135,turn.width*.24) || (distance>40 && speed>.65)));
+    return;
   }
-  const dismiss=!side && commit;
+  const from=modal.style.translate;
+  modal.style.translate='';
+  const threshold=Math.min(135,Math.max(80,modal.clientHeight*.16));
+  const dismiss=!cancel && (distance>=threshold || (distance>65 && speed>.65));
   if(reducedMotion.matches){
     if(dismiss)modal.close();
     return;
   }
   if(dismiss)modal.classList.add('dismissing');
   const to=dismiss?'0 '+(innerHeight-modal.getBoundingClientRect().top+12)+'px':'0 0';
-  sheetMotion=node.animate([{translate:from},{translate:to}],{
+  sheetMotion=modal.animate([{translate:from},{translate:to}],{
     duration:dismiss?205:180,easing:dismiss?'cubic-bezier(.3,0,.65,1)':'cubic-bezier(.2,.8,.2,1)'
   });
   sheetMotion.onfinish=()=>{
@@ -238,6 +308,7 @@ modal.addEventListener('touchend',event=>{
   finishPull();
 },{passive:false});
 modal.addEventListener('touchcancel',()=>finishPull(true));
+window.addEventListener('resize',()=>{if(turn){pull=null;clearTurn()}});
 dialogHead.onpointerdown=event=>{
   if(event.pointerType!=='mouse'||event.button!==0)return;
   beginPull(event,event.target,true);
@@ -398,7 +469,7 @@ function photoLabel() {
   if(!order.reference)return '';
   const {id,title}=order.reference;
   return `<div class="picked"><img src="${photoSource(id)}" alt=""><span>مدل انتخابی · ${escapeText(title)}</span>
-    <button type="button" id="removePhoto">حذف مدل</button></div>`;
+    <button type="button" data-part="removePhoto">حذف مدل</button></div>`;
 }
 function sizeName(){return order.type===0?'محیط آشپزخانه (متر)':'متراژ کمد (متر مربع)'}
 function basics() {
@@ -408,7 +479,7 @@ function basics() {
     <div class="full">${group('material','متریال',materials,false,true)}</div>
     ${order.type!==2?field('size',sizeName(),'inputmode="decimal" maxlength="12"','مثلاً ۴٫۵'):''}
     <fieldset class="full"><legend>رنگ</legend>${colorPicker(true)}</fieldset>
-    <div class="full" id="customBox">${field('custom','نام یا کد رنگ دلخواه','maxlength="100"')}</div>
+    <div class="full" data-part="customBox">${field('custom','نام یا کد رنگ دلخواه','maxlength="100"')}</div>
   </div>`;
 }
 function details() {
@@ -425,7 +496,7 @@ function customer() {
     ${field('phone','شماره تماس','maxlength="18" inputmode="tel" dir="ltr" autocomplete="off"','09xxxxxxxxx')}
     ${field('national','کد ملی','maxlength="10" inputmode="numeric" dir="ltr" autocomplete="off"','۱۰ رقم')}
     ${field('address','آدرس محل کار','maxlength="250" minlength="4" autocomplete="off"')}</div>
-    <div class="tools"><button type="button" class="secondary" id="fake">پر کردن با اطلاعات نمونه</button></div>`;
+    <div class="tools"><button type="button" class="secondary" data-part="fake">پر کردن با اطلاعات نمونه</button></div>`;
 }
 function orderRows() {
   const rows=[['نوع کار',categories[order.type].name],['مدل انتخابی',order.reference?.title],
@@ -465,8 +536,8 @@ function summary(pending) {
     ${links?`<div class="incomplete">${links}</div>`:''}
     ${photoLabel()}<dl class="summary">${rows}</dl>`;
 }
-function updateTotal() {
-  const amount=byId('amount');
+function updateTotal(form) {
+  const amount=form.querySelector('[data-part="amount"]');
   amount.textContent=estimate(order);
   const link=amount.parentElement.querySelector('.studio-phone');
   if(requiresPhoneQuote(order)){
@@ -477,11 +548,12 @@ function updateTotal() {
     }
   }else link?.remove();
 }
-function syncCustom() {
-  if(!byId('customBox'))return;
+function syncCustom(form) {
+  const customBox=form.querySelector('[data-part="customBox"]');
+  if(!customBox)return;
   const visible=order.color===10;
-  byId('customBox').hidden=!visible;
-  byId('customBox').querySelector('input').disabled=!visible;
+  customBox.hidden=!visible;
+  customBox.querySelector('input').disabled=!visible;
 }
 function recordInput(event) {
   const input=event.target;
@@ -497,8 +569,8 @@ function recordInput(event) {
   }else{
     order[input.name]=input.type==='radio'?Number(input.value):input.value;
   }
-  syncCustom();
-  updateTotal();
+  syncCustom(event.currentTarget);
+  updateTotal(event.currentTarget);
 }
 function validate(form) {
   const messages={
@@ -512,41 +584,46 @@ function validate(form) {
   }
   return form.reportValidity();
 }
-function showStep(n,direction=0) {
-  step=n;
-  const pending=step===3?[0,2].map(index=>({index,fields:incompleteFields(index)})).filter(item=>item.fields.length):[];
-  const fields=step===3?summary(pending):[basics,details,customer][step]();
-  const next=pending.length?'تکمیل '+labels[pending[0].index]:['ادامه','اطلاعات مشتری','پیش‌نمایش سفارش','پایان پیش‌نمایش'][step];
-  show(step===3?'خلاصه سفارش':'برآورد قیمت و درخواست',`
-    <form id="request" autocomplete="off">${fields}
-    <div class="total" aria-live="polite"><span>قیمت تقریبی</span><b id="amount"></b></div>
-    <div class="tools">${step>0?'<button type="button" class="secondary" id="previous">بازگشت و ویرایش</button>':''}
-    <button type="submit" class="primary">${next}</button></div></form>`,step);
-  const form=byId('request');
-  if(direction && !reducedMotion.matches){
-    form.animate([{transform:`translateX(${direction*52}px)`,opacity:.4},{transform:'none',opacity:1}],
-      {duration:230,easing:'cubic-bezier(.22,.72,.18,1)'});
-  }
+// Build the adjacent page without changing the active step or reusing live IDs.
+function buildStep(n) {
+  const pending=n===3?[0,2].map(index=>({index,fields:incompleteFields(index)})).filter(item=>item.fields.length):[];
+  const fields=n===3?summary(pending):[basics,details,customer][n]();
+  const next=pending.length?'تکمیل '+labels[pending[0].index]:['ادامه','اطلاعات مشتری','پیش‌نمایش سفارش','پایان پیش‌نمایش'][n];
+  const form=document.createElement('form');
+  form.className='order-page';
+  form.autocomplete='off';
+  form.innerHTML=`${fields}<div class="step-end">
+    <div class="total" aria-live="polite"><span>قیمت تقریبی</span><b data-part="amount"></b></div>
+    <div class="tools">${n>0?'<button type="button" class="secondary" data-part="previous">بازگشت و ویرایش</button>':''}
+    <button type="submit" class="primary">${next}</button></div></div>`;
   form.querySelectorAll('[data-edit]').forEach(btn=>btn.onclick=()=>showStep(Number(btn.dataset.edit)));
-  syncCustom();
-  updateTotal();
+  syncCustom(form);
+  updateTotal(form);
   form.oninput=recordInput;
   form.onsubmit=event=>{
     event.preventDefault();
-    if(step===3){
+    if(n===3){
       if(pending.length)showStep(pending[0].index);
       else modal.close();
       return;
     }
-    if(validate(form))showStep(step+1);
+    if(validate(form))showStep(n+1);
   };
-  if(step>0)byId('previous').onclick=()=>showStep(step-1);
-  if(byId('removePhoto')) {
-    if(step===3)byId('removePhoto').remove();
-    else byId('removePhoto').onclick=()=>{delete order.reference;showStep(0)};
+  if(n>0)form.querySelector('[data-part="previous"]').onclick=()=>showStep(n-1);
+  const remove=form.querySelector('[data-part="removePhoto"]');
+  if(remove) {
+    if(n===3)remove.remove();
+    else remove.onclick=()=>{delete order.reference;showStep(0)};
   }
-  if(step===2)byId('fake').onclick=()=>{
+  if(n===2)form.querySelector('[data-part="fake"]').onclick=()=>{
     Object.assign(order,{name:'مشتری آزمایشی',phone:'۰۹۰۰۰۰۰۰۰۰۰',national:'۰۰۰۰۰۰۰۰۰۰',address:'تبریز، نشانی آزمایشی'});
     showStep(2);
   };
+  return form;
+}
+function showStep(n,form=buildStep(n)) {
+  step=n;
+  show(n===3?'خلاصه سفارش':'برآورد قیمت و درخواست',form,n);
+  form.id='request';
+  form.querySelectorAll('[data-part]').forEach(el=>el.id=el.dataset.part);
 }
