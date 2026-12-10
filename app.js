@@ -66,8 +66,11 @@ function measure(value) {
   const n=normalize(value);
   return /^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/.test(n) && Number(n)>0 && Number(n)<=100000 ? Number(n) : null;
 }
+function requiresPhoneQuote(order) {
+  return order.type===2 || (order.type===1 && order.material>=2);
+}
 function estimate(order) {
-  if(order.type===2 || (order.type===1 && order.material>=2))return 'برای قیمت با کارگاه تماس بگیرید';
+  if(requiresPhoneQuote(order))return 'برای قیمت با کارگاه تماس بگیرید';
   if(order.material===undefined || (order.type===1 && order.frame===undefined))return 'مشخصات کار را انتخاب کنید';
   const value=measure(order.size);
   if(value===null)return 'اندازه را وارد کنید';
@@ -234,7 +237,16 @@ function summary() {
     ${photoLabel()}<dl class="summary">${rows}</dl>`;
 }
 function updateTotal() {
-  byId('amount').textContent=estimate(order);
+  const amount=byId('amount');
+  amount.textContent=estimate(order);
+  const link=amount.parentElement.querySelector('.studio-phone');
+  if(requiresPhoneQuote(order)){
+    if(!link){
+      const phone=document.querySelector('#contact .studio-phone').cloneNode(true);
+      phone.setAttribute('aria-label','تماس با کارگاه برای استعلام قیمت، '+phone.querySelector('bdi').textContent);
+      amount.after(phone);
+    }
+  }else link?.remove();
 }
 function syncCustom() {
   if(!byId('customBox'))return;
